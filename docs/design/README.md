@@ -1,3 +1,26 @@
+# Living Thesis · Research Edition
+
+## 当前设计规范
+
+OC Macro Design 是当前开发规范。以 [style.css](../../hosted/public/assets/style.css) 为实现依据，参考 2026-12-17 FOMC 设计包校正后的语义变量与 [CC Macro #81](https://github.com/tasconyeric-slack/CC-Macro-Analysis-OS-public/pull/81) 的 [research-desk.css](https://github.com/tasconyeric-slack/CC-Macro-Analysis-OS-public/blob/12ae867e50a854ca3a7ba429914b9262d38a5857/site/static/research-desk.css)。
+
+- 页面上限 1280px，桌面边距 36px，工作区栏间距 24px。窄屏将侧栏收进菜单，内容按阅读顺序堆叠。
+- 白底、浅灰功能区、墨色文字、细分隔线。共享色值和字体在 CSS 开头定义。深色仅保留基础变量。使用 Georgia 与宋体显示研究标题，Manrope 与系统无衬线用于操作和正文，IBM Plex Mono 用于数字和日期。
+- 当前页用墨色指示线，语言选择和主按钮用墨底白字，链接用蓝色。表格与记录逐行分隔。支持、削弱、矛盾、待决由文字和独立信号色表达，不沿用市场或政策配色。
+- 研究判断与来源时点并排。证据审阅并列变化和受影响假设，保留原文、当前版本、待确认提案和人工决策。历史回放先显示更正与筛选计数，再列运行信息和文档。窄容器内审阅改为单列。
+
+## 版本决策
+
+Portfolio Design 为固定历史基线。分支 `baseline/portfolio-design` 和标签 `portfolio-design-v1` 指向 `bd16e92820321ae9240572d6613464ba56345b76`。[旧版 Preview](https://living-investment-thesis-agent-e2ksr0o7b-tasconyeric-slack.vercel.app/) 对应 PR #1 合并前同树提交 `7ce90e4`。
+
+新版本获批合并后，main 只维护 Research Edition。优先推进研究内容与深度、数据可视化及金融 Agent 能力，待产品成熟后再评估设计方向。需要恢复旧样式时，用 `git diff portfolio-design-v1 HEAD -- hosted/public docs/design` 比较差异，选择性移植变量、布局和展示组件并验证双语流程，保留后续研究与业务改进。
+
+## 历史存档
+
+以下旧规范、同目录两份旧设计指南与 tokens.css 仅供历史对照。
+
+---
+
 # Living Thesis Design System — Intellectual Minimalism (Institutional Research Workspace)
 
 **Version:** 1.0 (2026-12-16)  
