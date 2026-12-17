@@ -33,6 +33,13 @@ export async function demoChecks(browser, base, capture = async () => {}) {
         await page
           .getByRole("tab", { name: text("Overview"), exact: true })
           .waitFor();
+        if (viewport.width === 390 && action === "accept") {
+          const menu = page.locator(".rail-toggle");
+          await menu.click();
+          assert.equal(await page.locator(".research-rail").isVisible(), true);
+          await page.locator('[data-action="rail-workspace"]').click();
+          assert.equal(await page.locator(".research-rail").isVisible(), false);
+        }
         const before = (await stored()).workspaces[0].standing;
         if (lang === "zh")
           assert.equal(before.drivers[1].title, "Rubin 量产执行");
@@ -61,6 +68,14 @@ export async function demoChecks(browser, base, capture = async () => {}) {
             { exact: true },
           )
           .waitFor();
+        assert.equal(await page.locator('.delta-strip[data-pending="true"]').count(), 1);
+        assert.equal(await page.locator('.driver-card[data-affected="true"]').count(), 1);
+        assert.equal(await page.locator('.driver-card[data-untouched="true"]').count(), 3);
+        const driver = page.locator('[data-action="select-driver"]').first();
+        await driver.click();
+        assert.equal(await driver.getAttribute("aria-pressed"), "true");
+        await driver.click();
+        assert.equal(await driver.getAttribute("aria-pressed"), "false");
         const a = (await stored()).workspaces[0].assessments.at(-1);
         assert.deepEqual(
           a.payload.driver_impacts.map((i) => i.driver_id),
@@ -101,6 +116,18 @@ export async function demoChecks(browser, base, capture = async () => {}) {
             .getAttribute("aria-selected"),
           "true",
         );
+        const inspector = page.locator(".evidence-inspector");
+        if (viewport.width === 1440) {
+          const other = page.locator(".evidence-record").last();
+          await other.locator('[data-action="select-evidence"]').click();
+          assert.equal(await inspector.locator(".inspector-body > h3").first().innerText(), await other.locator("h3").first().innerText());
+          await page.locator("#tab-evidence").focus();
+        } else {
+          assert.equal(await inspector.isVisible(), false);
+          await page.locator(".evidence-record summary").first().click();
+          assert.equal(await page.locator(".evidence-record details[open]").count(), 1);
+          await page.locator("#tab-evidence").focus();
+        }
         await page.keyboard.press("End");
         assert.equal(
           await page

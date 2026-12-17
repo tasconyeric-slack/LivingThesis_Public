@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import { delimiter, resolve } from "node:path";
 import { baselineChecks } from "./baseline.browser.mjs";
 import { replayChecks } from "./replay.browser.mjs";
 import { demoChecks } from "./demo.browser.mjs";
@@ -20,7 +21,7 @@ const children = [];
 function server(args) {
   const child = spawn(python, args, {
     stdio: "ignore",
-    env: { ...process.env, DEEPSEEK_API_KEY: "" },
+    env: { ...process.env, PYTHONPATH: [resolve("backend/src"), process.env.PYTHONPATH].filter(Boolean).join(delimiter), DEEPSEEK_API_KEY: "" },
   });
   child.on("error", (err) => console.error(err.message));
   children.push(child);
@@ -54,11 +55,18 @@ try {
   server(["hosted/tests/browser_fixture.py", "3417"]);
   server(["hosted/tests/durable_browser_fixture.py", "3418"]);
   await Promise.all([ready(base), ready(fixtureBase), ready(durableBase)]);
-  browser = await chromium.launch(
-    process.env.BROWSER_EXECUTABLE
-      ? { executablePath: process.env.BROWSER_EXECUTABLE }
-      : {},
-  );
+  try {
+    browser = await chromium.launch(
+      process.env.BROWSER_EXECUTABLE
+        ? { executablePath: process.env.BROWSER_EXECUTABLE }
+        : {},
+    );
+  } catch (error) {
+    const chrome = "C:/Program Files/Google/Chrome/Application/chrome.exe";
+    if (process.env.BROWSER_EXECUTABLE || process.platform !== "win32" ||
+        !error.message.includes("Executable doesn't exist") || !existsSync(chrome)) throw error;
+    browser = await chromium.launch({ executablePath: chrome });
+  }
   await baselineChecks(browser, fixtureBase, capture);
   await replayChecks(browser, fixtureBase, capture);
   await demoChecks(browser, base, capture);

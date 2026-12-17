@@ -307,7 +307,7 @@ test("approval status is rendered from the recorded status only", () => {
   assert.match(baselineTile("en"), /7 of 8 falsifiers have monitoring gaps/);
   assert.match(baselineTile("zh"), /8 条 falsifier 中有 7 条存在监控盲区/);
   assert.match(baselineTile("en"), /Owner baseline · read-only/);
-  assert.match(baselineTile("zh"), /Owner 基线 · 只读/);
+  assert.match(baselineTile("zh"), /公开研究基线 · 只读/);
   assert.doesNotMatch(baselineTile("en") + baselineTile("zh"), /Pending Owner approval|待 Owner 批准/);
 });
 

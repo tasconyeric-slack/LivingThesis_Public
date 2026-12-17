@@ -35,7 +35,7 @@ export async function recoveryChecks(
     information = "Timetable moved later",
     source = "The timetable moved from September to December.",
   ) {
-    await click("Add Evidence / Analyze Update");
+    await click("+ Add Evidence");
     await page.locator("#information").fill(information);
     await page.locator("#source").fill("Controlled synthetic source");
     await page.locator("#source-text").fill(source);
@@ -204,6 +204,7 @@ export async function recoveryChecks(
   await click("Apply human decision →");
   await page.locator(".action-panel").waitFor({ state: "hidden" });
   const downloadPromise = page.waitForEvent("download");
+  await page.locator(".more-actions summary").click();
   await click("Save thesis as JSON ↓");
   const download = await downloadPromise;
   const exported = JSON.parse(await readFile(await download.path(), "utf8"));
@@ -369,6 +370,7 @@ export async function recoveryChecks(
     await chineseDemoGate;
     await route.continue();
   });
+  await page.locator(".more-actions summary").click();
   await page.locator('[data-action="restart-demo"]').click();
   await page.locator('[data-action="home"]').first().click();
   await page.locator('[data-action="open"]').first().click();

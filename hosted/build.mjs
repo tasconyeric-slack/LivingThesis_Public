@@ -29,6 +29,7 @@ for (const file of [
   "assets/baseline-view.js",
   "assets/replay-view.js",
   "assets/check-view.js",
+  "assets/evidence-delta-view.js",
   "assets/replay-nvda.json",
   "assets/build-info.json",
   "assets/session.js",
@@ -38,6 +39,11 @@ for (const file of [
   "assets/demo.json",
   "assets/demo-zh.json",
   "assets/style.css",
+  "assets/fonts/bricolage-grotesque-latin-wght-normal.woff2",
+  "assets/fonts/manrope-latin-wght-normal.woff2",
+  "assets/fonts/ibm-plex-mono-latin-400-normal.woff2",
+  "assets/fonts/ibm-plex-mono-latin-500-normal.woff2",
+  "assets/fonts/ibm-plex-mono-latin-600-normal.woff2",
 ]) {
   await access(new URL(`public/${file}`, import.meta.url));
 }
