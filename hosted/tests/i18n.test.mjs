@@ -18,7 +18,7 @@ test("bilingual dictionaries cover static chrome and preserve interpolation toke
       [...messages.zh[key].matchAll(/\{\w+\}/g)].map((m) => m[0]).sort(),
     );
   }
-  const app = ["app.js", "baseline-view.js", "replay-view.js", "check-view.js"].map(file => readFileSync(
+  const app = ["app.js", "baseline-view.js", "replay-view.js", "check-view.js", "evidence-delta-view.js"].map(file => readFileSync(
     new URL(`../public/assets/${file}`, import.meta.url), "utf8",
   )).join("\n");
   for (const match of app.matchAll(/\b(?:tr|t|button|pill)\("([^"\n]+)"/g))

@@ -1,7 +1,8 @@
 import { standingFromBaseline, mapForStanding } from "./baseline.js";
 import { productIntro, baselineTile, baselineView, monitorabilityView } from "./baseline-view.js";
 import { loadReplay, replayView } from "./replay-view.js";
-import { checkCard, checkHistory, acquisitionNote, checkAssessmentExtras } from "./check-view.js";
+import { checkCard } from "./check-view.js";
+import { renderEvidenceList, renderHistory, renderEvidenceAction, renderReviewAction } from "./evidence-delta-view.js";
 import { demoAssessment, applyDemoDecision, localizeDemo } from "./product.js";
 import {
   STORAGE,
@@ -317,6 +318,7 @@ function captureDrafts() {
 function navigate(view, tab = "overview", capture = true) {
   if (capture) captureDrafts();
   navigationEpoch++;
+  selectedDriverId = selectedEvidenceId = undefined;
   state.view = view;
   window.history.replaceState(null, "", location.pathname + location.search + ({ baseline: "#nvidia-baseline", replay: "#nvidia-replay" }[view] || ""));
   state.tab = tab;
@@ -329,9 +331,9 @@ function shell() {
   document.title = t("Living Investment Thesis");
   document.querySelector(".skip-link").textContent = t("Skip to content");
   document.querySelector(".site-header").innerHTML =
-    `<button class="brand" data-action="home" aria-label="${tr("My Theses")}"><span class="brand-mark">l<span>t</span></span><span>Living Thesis<span class="brand-sub">${tr("INVESTMENT RESEARCH, IN MOTION")}</span></span></button><nav aria-label="${tr("Main navigation")}">${button("Add Thesis", "create", "nav-create", !!busy || cloud.loading)}${cloud.available ? button(cloud.user ? "Sign out" : "Sign in", cloud.user ? "signout" : "signin", "quiet account-button", cloud.authBusy) : ""}<div class="language-control" role="group" aria-label="${tr("Interface language")}"><button type="button" data-action="language" data-language="zh" aria-pressed="${language === "zh"}">中文</button><button type="button" data-action="language" data-language="en" aria-pressed="${language === "en"}">EN</button></div></nav>`;
+    `<button class="brand" data-action="home" aria-label="${tr("My Theses")}"><span class="brand-mark" aria-hidden="true">LT</span><span class="brand-copy"><span class="brand-title">Living Thesis</span><span class="brand-sub">${tr("INVESTMENT RESEARCH, IN MOTION")}</span></span></button><nav aria-label="${tr("Main navigation")}">${button("Add Thesis", "create", "nav-create", !!busy || cloud.loading)}${cloud.available ? button(cloud.user ? "Sign out" : "Sign in", cloud.user ? "signout" : "signin", "quiet account-button", cloud.authBusy) : ""}<div class="language-control" role="group" aria-label="${tr("Interface language")}"><button type="button" data-action="language" data-language="zh" aria-pressed="${language === "zh"}">中文</button><button type="button" data-action="language" data-language="en" aria-pressed="${language === "en"}">EN</button></div></nav>`;
   document.querySelector("footer").innerHTML =
-    `<span>Living Investment Thesis <span class="footer-version">v0.7.1 · Product Baseline${buildRevision ? ` · ${e(buildRevision.slice(0, 7))}` : ""}</span></span><span>${tr("Your thesis. Your judgment.")}</span>${button(cloud.user ? "Clear local drafts" : "Clear this session", "clear", "quiet")}`;
+    `<span>Living Investment Thesis <span class="footer-version">v0.7.1 · Product Baseline${buildRevision ? ` · ${e(buildRevision.slice(0, 7))}` : ""}</span></span><span>${tr("Your thesis. Your judgment.")} · <a class="footer-byline" href="https://www.byliyz.com/" target="_blank" rel="noopener noreferrer">${tr("A project by liyz")} ↗</a></span>${button(cloud.user ? "Clear local drafts" : "Clear this session", "clear", "quiet")}`;
 }
 // A demo tile reads "NVIDIA demo" so it is never mistaken for the real NVDA workspace.
 const tileLabel = (item) => (item.mode === "demo" ? tr("NVIDIA demo") : e(item.standing.ticker));
@@ -364,84 +366,102 @@ function creation() {
     value = (name, fallback) => e(review[name] ?? fallback);
   return `<div class="workspace-heading"><div><p class="eyebrow">${tr("ADD THESIS")}</p><h1>${tr(s ? "Does this capture your thinking?" : "What is your investment thesis?")}</h1><p>${tr(s ? "Review this AI structure proposal, then explicitly confirm Standing v1." : "One ticker and your own investment view. No outside research is added.")}</p></div>${button("← My Theses", "home", "quiet")}</div>${s ? `<section class="drivers-review"><details class="authored-original"><summary>${tr("Your original thesis")}</summary><p class="preserve-text">${e(draft.statement)}</p></details><form id="drivers-form"><fieldset ${busy ? "disabled" : ""}><label for="review-statement">${tr("Normalized thesis")} · ${e(s.ticker)}</label><textarea id="review-statement" name="statement" minlength="10" maxlength="2000" rows="3" required>${value("statement", s.statement)}</textarea><div class="driver-edit-grid">${s.drivers.map((d, i) => `<article class="edit-driver"><p class="eyebrow">${tr("Key Driver")} ${i + 1}</p><label for="d-title-${i}">${tr("Title")}</label><input id="d-title-${i}" name="title-${i}" minlength="3" maxlength="80" value="${value(`title-${i}`, d.title)}" required><label for="d-statement-${i}">${tr("Assumption")}</label><textarea id="d-statement-${i}" name="driver-${i}" minlength="3" maxlength="800" rows="2" required>${value(`driver-${i}`, d.statement)}</textarea><label for="d-watch-${i}">${tr("What to Watch")}</label><textarea id="d-watch-${i}" name="watch-${i}" minlength="3" maxlength="600" rows="2" required>${value(`watch-${i}`, d.what_to_watch)}</textarea><label for="d-falsifiers-${i}">${tr("Falsifiers · one per line")}</label><textarea id="d-falsifiers-${i}" name="falsifiers-${i}" rows="2" required>${value(`falsifiers-${i}`, d.falsifiers.join("\n"))}</textarea></article>`).join("")}</div><label for="thesis-falsifiers">${tr("Thesis falsifiers · one per line")}</label><textarea id="thesis-falsifiers" name="falsifiers" rows="2" required>${value("falsifiers", s.falsifiers.join("\n"))}</textarea>${alert(error)}${duplicateOpen(s.ticker)}<div class="form-actions">${button("← Back to my idea", "back-define", "secondary")}<button class="primary">${tr("Confirm Standing Thesis →")}</button></div></fieldset></form></section>` : `<section class="define-layout"><div>${modelAvailable === false ? `<div class="availability">${tr(failures.model_unavailable)}</div>` : ""}<form id="define-form"><fieldset ${busy ? "disabled" : ""}><label for="ticker">${tr("Ticker")}</label><input id="ticker" name="ticker" placeholder="NVDA, MSFT, 0700.HK" maxlength="12" pattern="[A-Za-z0-9.\\-]{1,12}" value="${e(draft.ticker)}" required autocomplete="off"><label for="statement">${tr("Your investment thesis")}</label><textarea id="statement" name="statement" rows="5" minlength="10" maxlength="2000" required placeholder="${tr("I believe this company will outperform because…")}">${e(draft.statement)}</textarea><p class="field-note">${tr("Write the idea in your own words. You review the AI structure before confirming it.")}</p>${alert(error)}${duplicateOpen(draft.ticker)}<button class="primary">${tr(busy ? "Structuring your thesis…" : "Find my Key Drivers →")}</button></fieldset>${busy ? `<p role="status" class="loading">${tr("Structuring your thesis…")}</p>` : ""}</form></div><aside class="onboarding-note"><p class="eyebrow">${tr("YOUR IDEA, MADE TESTABLE")}</p><h3>${tr("A good thesis knows what could break it.")}</h3><p>${tr("We suggest 3–5 Key Drivers, falsifiers and What to Watch based on your words.")}</p><p class="field-note">${tr(cloud.user ? "Your thesis and pasted evidence are sent to the research model. Confirmed workspaces are saved to your account." : "Your thesis and pasted evidence are sent to the research model for these requests. Session state stays in this tab.")}</p></aside></section>`}`;
 }
+let selectedEvidenceId, selectedDriverId;
+
+function researchRail() {
+  const current = (active) => active ? 'aria-current="page"' : "";
+  const own = findByTicker(state.workspaces, "NVDA");
+  const sections = [["drivers", "Key Drivers"], ["monitorability", "Monitorability Map"], ["sources", "Sources"]];
+  return `<button type="button" class="rail-toggle" data-action="toggle-rail" aria-controls="research-links" aria-expanded="false">${tr("Research navigation")}</button>
+  <aside id="research-links" class="research-rail" aria-label="${tr("Research navigation")}">
+    <div class="rail-group"><span class="rail-heading">${tr("RESEARCH INDEX")}</span>
+      ${button("Workspace Index", "rail-home", "rail-btn")}</div>
+    <div class="rail-group"><span class="rail-heading">${tr("REFERENCE & REPLAY")}</span>
+      ${own ? "" : button("Public Baseline · NVDA", "rail-baseline", "rail-btn", false, current(state.view === "baseline"))}
+      ${button("Historical Replay · SEC", "rail-replay", "rail-btn", false, current(state.view === "replay"))}
+      ${demoWorkspace(state.workspaces) ? "" : button("Synthetic Walkthrough", "rail-demo", "rail-btn", !!busy || cloud.loading)}</div>
+    ${state.workspaces.length ? `<div class="rail-group"><span class="rail-heading">${tr("ACTIVE WORKSPACES")}</span>
+      ${state.workspaces.map((item) => `<button class="rail-btn" data-action="rail-workspace" data-id="${e(item.id)}" ${current(state.view === "workspace" && item.id === state.activeId)}>
+        ${tileLabel(item)} <span class="rail-meta">v${item.standing.version}</span>
+        ${item.pendingId ? pill("Awaiting human decision", "amber") : ""}</button>`).join("")}</div>` : ""}
+    ${state.view === "baseline" ? `<div class="rail-group rail-group-sections"><span class="rail-heading">${tr("SECTIONS")}</span>
+      ${sections.map(([id, label]) => `<a class="rail-anchor" href="#${id}">${tr(label)}</a>`).join("")}</div>` : ""}
+  </aside>`;
+}
+
+function deltaStrip(standing, latest, impacts) {
+  const total = standing.drivers.length;
+  const affected = standing.drivers.filter(d => impacts.some(i => i.driver_id === d.driver_id)).length;
+  const waiting = latest?.status === "pending";
+  if (!latest) return "";
+  const status = waiting ? "Awaiting human decision" : statusKey[latest.status];
+  return `<section class="delta-strip" data-pending="${waiting}">
+    <div class="card-top"><h2>${tr("Latest Change")}</h2>${pill(status, waiting ? "amber" : "")}</div>
+    <h3>${e(latest.payload.what_changed[0] || latest.payload.reasoning)}</h3>
+    <p>${tr(affected ? "{affected} of {total} drivers affected · {untouched} untouched" : "All {total} drivers untouched", { total, affected, untouched: total - affected })}</p>
+    ${waiting ? button("Review pending assessment", "review", "quiet", !!busy) : ""}
+  </section>`;
+}
+
 function overview(item) {
   const s = item.standing,
     latest = item.assessments.at(-1),
     last = item.decisions.at(-1),
     impacts = latest?.payload.driver_impacts || [];
-  return `<div class="overview-grid"><section><article class="standing-card"><div class="card-top"><h2>${tr("Standing Thesis")}</h2>${pill("Standing v{version}", "green", { version: s.version })}</div><p class="thesis-text preserve-text">${e(s.statement)}</p><p class="standing-note">${tr("Only your explicit decision can change this.")}</p></article><div class="drivers-head"><h2>${tr("Key Drivers")}</h2><span>${tr("{count} assumptions", { count: s.drivers.length })}</span></div><div class="workspace-drivers">${s.drivers
+  return `<div class="overview-grid"><section><article class="standing-card"><div class="card-top"><h2>${tr("Standing Thesis")}</h2>${pill("Standing v{version}", "green", { version: s.version })}</div><p class="thesis-text preserve-text">${e(s.statement)}</p>
+    ${s.statement.length > 115 ? `<details class="full-thesis"><summary>${tr("Full thesis")}</summary><p class="preserve-text">${e(s.statement)}</p></details>` : ""}
+    </article>${deltaStrip(s, latest, impacts)}<div class="drivers-head"><h2>${tr("Key Drivers")}</h2><span>${tr("{count} assumptions", { count: s.drivers.length })}</span></div><div class="workspace-drivers">${s.drivers
     .map((d, i) => {
       const impact = impacts.find((a) => a.driver_id === d.driver_id);
-      return `<article class="driver-card"><div class="card-top"><h3><span class="driver-num">${i + 1}</span> ${e(d.title)}</h3>${pill(impact ? relationKey[impact.relation] : "No new evidence", impact ? "amber" : "")}</div><p>${e(d.statement)}</p>${impact ? `<p class="field-note">${tr("Latest evidence relation; not a verified investment rating.")}</p>` : ""}<h4>${tr("Falsifiers")}</h4>${d.falsifiers.length ? list(d.falsifiers) : `<p class="muted">${tr("No falsifier supplied in this synthetic scenario.")}</p>`}<h4>${tr("What to Watch")}</h4><p>${e(d.what_to_watch)}</p></article>`;
+      const selected = selectedDriverId === d.driver_id;
+      const tone = { support: "pos", weaken: "warn", contradict: "neg" }[impact?.relation] || "";
+      return `<article class="driver-card" data-affected="${!!impact}" data-untouched="${!!latest && !impact}" data-selected="${selected}">
+        <div class="card-top"><h3><button class="driver-focus" data-action="select-driver" data-id="${e(d.driver_id)}" aria-pressed="${selected}" aria-expanded="${selected}"><span class="driver-num">D${i + 1}</span> ${e(d.title)}</button></h3>${pill(impact ? relationKey[impact.relation] : latest ? "Unaffected" : "Not assessed", tone)}</div><p>${e(d.statement)}</p>${impact ? `<p class="field-note">${tr("Latest evidence relation; not a verified investment rating.")}</p>` : ""}<div class="driver-ledger-meta"><div><h4>${tr("Falsifiers")}</h4>${d.falsifiers.length ? list(d.falsifiers) : `<p class="muted">${tr("No falsifier supplied in this synthetic scenario.")}</p>`}</div><div><h4>${tr("What to Watch")}</h4><p>${e(d.what_to_watch)}</p></div></div></article>`;
     })
     .join(
       "",
-    )}</div></section><aside class="overview-aside"><article class="summary-card"><h2>${tr("Latest Change")}</h2>${latest ? list(latest.payload.what_changed) : `<p>${tr("No evidence assessed yet.")}</p>`}${latest?.status === "pending" ? button("Review pending assessment", "review", "secondary", !!busy) : ""}<h3>${tr("Last human decision")}</h3>${last ? `<p>${tr(decisionKey[last.action])} · ${last.changed ? `v${last.fromVersion} → v${last.version}` : tr("Standing v{version} retained", { version: last.version })}</p>` : `<p>${tr("No decision recorded yet.")}</p>`}</article><article class="summary-card"><h2>${tr("Falsifiers")}</h2>${list(s.falsifiers)}</article><article class="summary-card"><h2>${tr("What to Watch")}</h2>${list(latest?.payload.what_to_watch || s.drivers.map((d) => d.what_to_watch))}<p class="field-note">${tr(item.lineage ? "Check for Updates runs only when you click it. There is no background monitoring." : "Evidence is added manually. There is no background monitoring.")}</p></article><details class="authored-original"><summary>${tr("Your original thesis")}</summary><p class="preserve-text">${e(item.authored)}</p></details></aside></div>`;
+    )}</div></section><aside class="overview-aside"><article class="summary-card"><h2>${tr("Latest Change")}</h2>${latest ? list(latest.payload.what_changed) : `<p>${tr("No evidence assessed yet.")}</p>`}<h3>${tr("Last human decision")}</h3>${last ? `<p>${tr(decisionKey[last.action])} · ${last.changed ? `v${last.fromVersion} → v${last.version}` : tr("Standing v{version} retained", { version: last.version })}</p>` : `<p>${tr("No decision recorded yet.")}</p>`}</article><article class="summary-card"><h2>${tr("Falsifiers")}</h2>${list(s.falsifiers)}</article><article class="summary-card"><h2>${tr("What to Watch")}</h2>${list(latest?.payload.what_to_watch || s.drivers.map((d) => d.what_to_watch))}<p class="field-note">${tr(item.lineage ? "Check for Updates runs only when you click it. There is no background monitoring." : "Evidence is added manually. There is no background monitoring.")}</p></article><details class="authored-original"><summary>${tr("Your original thesis")}</summary><p class="preserve-text">${e(item.authored)}</p></details></aside></div>`;
 }
-function assessmentDetails(item, a) {
-  const record = item.evidence.find((r) => r.id === a.evidenceId),
-    p = a.payload;
-  return `<div class="assessment-summary"><div class="card-top"><h2>${tr("What Changed")}</h2>${pill(relationKey[p.relation] || "Unresolved", "amber")}</div><p>${e(p.reasoning)}</p>${list(p.what_changed)}<h3>${tr("Affected Drivers")}</h3>${p.driver_impacts.length ? p.driver_impacts.map((impact) => `<article class="impact-item"><h4>${e(a.baseStanding.drivers.find((d) => d.driver_id === impact.driver_id)?.title || impact.driver_id)} · ${tr(relationKey[impact.relation])}</h4><p>${e(impact.reasoning)}</p><blockquote class="preserve-text">${e(impact.exact_quote)}</blockquote>${record?.acquisition ? "" : `<small>${e(record?.content.source)}${item.mode === "demo" ? "" : ` · ${tr("Source not independently verified")}`}</small>`}</article>`).join("") : `<p>${tr(item.mode === "demo" ? "No affected driver. Zero research work." : "No directional driver impact established.")}</p>`}${item.mode === "demo" ? `<div class="bounded-research"><h3>${tr("Bounded affected research")}</h3><p>${p.relevant ? tr("1 of 4 drivers · 2 of 6 research questions revisited. Other research retained.") : tr("0 drivers · 0 research questions · 0 provider or model calls.")}</p><details><summary>${tr("Technical Details")}</summary><p>${tr("Recorded walkthrough; exact quote matching does not check semantic entailment.")}</p></details></div>` : ""}${acquisitionNote(record, language)}${checkAssessmentExtras(a, language)}<h3>${tr("Suggested Revision")}</h3>${p.proposed_change.action === "revise" ? `<div class="revision-before"><span>${tr("Standing v{version}", { version: a.baseStanding.version })}</span><p>${e(a.baseStanding.statement)}</p></div><div class="revision-after"><span>${tr(a.status === "pending" ? "Proposal · not applied" : "Original proposal")}</span><p>${e(p.proposed_change.revised_statement)}</p></div>` : `<p>${tr("No thesis revision is proposed.")}</p>`}<p>${e(p.proposed_change.reason)}</p><h3>${tr("What to Watch next")}</h3>${list(p.what_to_watch)}</div>`;
+function viewContext() {
+  return { tr, e, list, pill, button, time, alert, localDate, language, busy, blocked,
+    durable, runDetails, decisionKey, statusKey, relationKey, selectedEvidenceId };
 }
 function evidenceList(item) {
-  return `<section class="evidence-history"><h2>${tr("Evidence")}</h2><p class="field-note">${tr("Manual sources are not independently verified. Exact quotes remain in the original source language.")}</p>${
-    item.evidence.length
-      ? item.evidence
-          .slice()
-          .reverse()
-          .map((r) => {
-            const a = item.assessments.find((a) => a.id === r.assessmentId);
-            return `<article class="evidence-record"><div class="card-top"><h3>${e(r.content.information)}</h3>${pill(statusKey[r.status] || "Awaiting assessment")}</div><p class="field-note">${e(r.content.event_date)} · ${e(r.content.source)}</p>${r.acquisition ? acquisitionNote(r, language) : r.synthetic ? "" : pill("Source not independently verified", "amber")}<p>${a ? `${tr("Affected Drivers")}: ${e(a.payload.driver_impacts.map((impact) => a.baseStanding.drivers.find((d) => d.driver_id === impact.driver_id)?.title || impact.driver_id).join(" · ")) || tr("None")} · ${tr(relationKey[a.payload.relation])}` : tr("Not assessed yet.")}</p><details><summary>${tr("Original source text")}</summary><p class="preserve-text">${e(r.content.source_text)}</p></details>${a ? `<details><summary>${tr("View assessment")}</summary>${assessmentDetails(item, a)}</details>` : ""}${durable(item) && a?.importedOriginalStatus === "pending" ? `<p class="field-note">${tr("Imported assessments are historical. Analyze their evidence again before deciding.")}</p>${button("Analyze this evidence again", "reassess-record", "secondary", !!busy || blocked(item), `data-id="${e(r.id)}"`)}` : ""}</article>`;
-          })
-          .join("")
-      : `<div class="empty-workspace"><p>${tr("No evidence in this session yet.")}</p>${button("Add Evidence / Analyze Update", "new-evidence", "primary", !!busy || blocked(item))}</div>`
-  }</section>`;
+  return renderEvidenceList(item, viewContext());
 }
 function history(item) {
-  return `<section><h2>${tr("History")}</h2><p class="field-note">${tr(durable(item) ? "Saved thesis evolution and human decisions." : "Thesis evolution and human decisions in this browser session.")}</p><ol class="timeline">${item.history
-    .slice()
-    .reverse()
-    .map(
-      (h) =>
-        `<li><p class="field-note">${time(h.time)}</p>${h.type === "created" ? `<h3>${tr("Standing v{version} created", { version: h.version })}</h3>` : h.type === "assessed" ? `<h3>${tr("Evidence assessed")}</h3><p>${e(item.evidence.find((r) => r.id === h.evidenceId)?.content.information)}</p>` : h.type === "decision" ? `<h3>${tr("Human decision")}: ${tr(decisionKey[h.action])}</h3><p>${h.changed ? `v${h.fromVersion} → v${h.version}` : tr("Standing v{version} retained", { version: h.version })}</p>` : `<h3>${tr("Earlier session history")}</h3>${(h.records || []).map((r) => `<p>${tr(decisionKey[r.decision] || "Decision recorded")} · v${e(r.version)} · ${e(r.title)}</p>`).join("")}<p>${tr("Earlier source details and timestamps may be unavailable.")}</p>`}</li>`,
-    )
-    .join(
-      "",
-    )}</ol><details><summary>${tr("Thesis versions")}</summary>${item.versions.map((v) => `<article class="version-record"><h3>${tr("Standing v{version}", { version: v.standing.version })}</h3><p class="preserve-text">${e(v.standing.statement)}</p></article>`).join("")}</details></section>${durable(item) ? checkHistory(item, runDetails, { language, button }) : ""}`;
+  return renderHistory(item, viewContext());
 }
 function evidenceAction(item) {
-  const draft = item.draft.evidence || {};
-  return `<section class="work-card action-panel" aria-labelledby="evidence-heading"><div class="card-top"><h2 id="evidence-heading">${tr("Add Evidence / Analyze Update")}</h2>${button("Close", "close-action", "quiet")}</div>${item.mode === "demo" ? `<div class="scenario-cards">${button("Office furniture update", "inject-irrelevant", "scenario", !!busy)}${button("Rubin timetable delayed", "inject-rubin", "scenario featured", !!busy)}</div>` : `<p>${tr("Paste dated evidence and its original source excerpt. Your summary is not a verified fact.")}</p><form id="evidence-form"><fieldset ${busy || blocked(item) ? "disabled" : ""}><label for="event-date">${tr("Evidence date")}</label><input id="event-date" name="event_date" type="date" value="${e(draft.event_date || localDate())}" required><label for="information">${tr("Your summary")}</label><textarea id="information" name="information" minlength="3" maxlength="3000" rows="2" required>${e(draft.information)}</textarea><label for="source">${tr("Source label")}</label><input id="source" name="source" minlength="3" maxlength="500" value="${e(draft.source)}" required><label for="source-text">${tr("Original source text")}</label><textarea id="source-text" name="source_text" minlength="10" maxlength="12000" rows="5" required>${e(draft.source_text)}</textarea><p class="field-note">${tr("Source not independently verified")}</p><button class="primary">${tr(busy ? "Analyzing evidence…" : "Analyze Update →")}</button></fieldset></form>`}${alert(item.error)}${busy?.workspaceId === item.id ? `<p role="status" class="loading">${tr("Analyzing evidence…")}</p>` : ""}</section>`;
+  return renderEvidenceAction(item, viewContext());
 }
 function reviewAction(item) {
   const a = pending(item);
   if (!a) return "";
-  const revision = a.payload.proposed_change.action === "revise",
-    selected = item.draft.decision,
-    stale =
+  const stale =
       item.cloudConflict || item.error === "stale_assessment" ||
       !sameStanding(item.standing, a.baseStanding) ||
       (a.receipt && !a.check &&
         Date.now() / 1000 - Number(a.receipt.split(".")[0]) > 86400);
-  return `<section class="work-card action-panel" aria-labelledby="assessment-heading"><div class="card-top"><h2 id="assessment-heading">${tr("Review evidence and decide")}</h2>${button("Close", "close-action", "quiet")}</div>${assessmentDetails(item, a)}${alert(item.error || (stale ? "stale_assessment" : ""))}${
-    stale
-      ? button("Analyze this evidence again", "reassess", "primary", !!busy)
-      : `<fieldset class="decision-options" ${busy ? "disabled" : ""}><legend>${tr("How do you want to respond?")}</legend>${Object.entries(
-          decisionKey,
-        )
-          .map(
-            ([action, key]) =>
-              `<label class="decision-option ${selected === action ? "selected" : ""}"><input type="radio" name="decision" value="${action}" ${selected === action ? "checked" : ""} ${!revision && ["accept", "edit"].includes(action) ? "disabled" : ""}><span><strong>${tr(key)}</strong><small>${tr({ accept: "Apply the suggested thesis text.", edit: "Write your own revision.", reject: "Retain your thesis and dismiss this suggestion.", keep_unresolved: "Retain your thesis; keep the evidence as an open question." }[action])}</small></span></label>`,
-          )
-          .join(
-            "",
-          )}</fieldset>${selected === "edit" ? `<label for="edited-statement">${tr("Your revised thesis")}</label><textarea id="edited-statement" minlength="10" maxlength="2000" rows="3" ${busy ? "disabled" : ""}>${e(item.draft.editedStatement ?? a.payload.proposed_change.revised_statement)}</textarea>` : ""}<div class="human-gate"><span>✓</span><p>${tr("Standing v{version} remains active until you explicitly apply a decision.", { version: item.standing.version })}</p></div>${button(busy?.route === "decision" ? "Applying…" : "Apply human decision →", "apply", "primary", !selected || !!busy || blocked(item))}`
-  }</section>`;
+  return renderReviewAction(item, a, stale, viewContext());
 }
 function workspaceView() {
   const item = w();
   if (!item) return dashboard();
-  return `<div class="workspace-heading"><div><p class="eyebrow">${tr("YOUR THESIS WORKSPACE")}</p><h1>${tileLabel(item)}</h1><p>${tr("Standing v{version}", { version: item.standing.version })} · ${tr(durable(item) ? "Saved to your account" : "Saved in this browser session")}</p></div><div class="workspace-actions">${button("← My Theses", "home", "quiet")}${button("Add Evidence / Analyze Update", "new-evidence", "primary", !!busy || blocked(item))}${item.mode === "demo" ? button("Restart demo", "restart-demo", "secondary", !!busy) : ""}${button("Save thesis as JSON ↓", "export", "secondary")}${durable(item) ? button("Archive thesis", "archive-cloud", "quiet", !!busy || blocked(item)) : ""}</div></div>${item.mode === "demo" ? `<p class="demo-disclosure">${tr("Synthetic NVIDIA demo: the thesis and both events are invented for this walkthrough. No real evidence is fetched and no model calls or credentials are used. This is separate from the real NVIDIA baseline.")}</p>` : ""}<div class="workspace-tabs" role="tablist" aria-label="${tr("Workspace sections")}">${["overview", "evidence", "history"].map((tab) => `<button role="tab" id="tab-${tab}" aria-controls="workspace-panel" aria-selected="${state.tab === tab}" tabindex="${state.tab === tab ? 0 : -1}" data-action="tab" data-tab="${tab}">${tr({ overview: "Overview", evidence: "Evidence", history: "History" }[tab])}</button>`).join("")}</div>${item.cloudConflict ? `<div class="alert" role="alert">${tr(failures.workspace_conflict)}${button("Reload latest workspace", "reload-workspace", "secondary", !!busy || cloud.loading)}</div>` : ""}${item.action === "evidence" ? evidenceAction(item) : item.action === "review" ? reviewAction(item) : ""}${state.tab === "overview" && durable(item) ? checkCard(item, { language, button, busy, error: checkErrors[item.id], alert }) : ""}<div id="workspace-panel" role="tabpanel" tabindex="0" aria-labelledby="tab-${state.tab}">${({ overview, evidence: evidenceList, history }[state.tab] || overview)(item)}${state.tab === "overview" && item.mode !== "demo" ? monitorabilityView(mapForStanding(item.standing), language) : ""}</div>`;
+  return `<div class="research-heading">
+    ${button("← My Theses", "home", "quiet")}
+    <div class="card-top"><div><h1>${item.mode === "demo" ? "NVIDIA" : tileLabel(item)}</h1>
+      <small>v${item.standing.version} · ${tr(durable(item) ? "Saved to your account" : "Session only")}</small></div>
+      <div class="research-actions">${button("Add Evidence / Analyze Update", "new-evidence", "primary", !!busy || blocked(item))}
+        <details class="more-actions"><summary aria-label="${tr("More actions")}">•••</summary><div>
+          ${item.mode === "demo" ? button("Restart demo", "restart-demo", "quiet", !!busy) : ""}
+          ${button("Save thesis as JSON ↓", "export", "quiet")}
+          ${durable(item) ? button("Archive thesis", "archive-cloud", "quiet", !!busy || blocked(item)) : ""}
+        </div></details>
+      </div>
+    </div>
+    ${item.mode === "demo" ? `<details class="scenario-note"><summary>${tr("Fictional case · no live data")}</summary><p>${tr("Synthetic NVIDIA demo: the thesis and both events are invented for this walkthrough. No real evidence is fetched and no model calls or credentials are used. This is separate from the real NVIDIA baseline.")}</p></details>` : ""}
+  </div><div class="workspace-tabs" role="tablist" aria-label="${tr("Workspace sections")}">${["overview", "evidence", "history"].map((tab) => `<button role="tab" id="tab-${tab}" aria-controls="workspace-panel" aria-selected="${state.tab === tab}" tabindex="${state.tab === tab ? 0 : -1}" data-action="tab" data-tab="${tab}">${tr({ overview: "Overview", evidence: "Evidence", history: "History" }[tab])}</button>`).join("")}</div>${item.cloudConflict ? `<div class="alert" role="alert">${tr(failures.workspace_conflict)}${button("Reload latest workspace", "reload-workspace", "secondary", !!busy || cloud.loading)}</div>` : ""}${item.action === "evidence" ? evidenceAction(item) : item.action === "review" ? reviewAction(item) : ""}${state.tab === "overview" && durable(item) ? checkCard(item, { language, button, busy, error: checkErrors[item.id], alert }) : ""}<div id="workspace-panel" role="tabpanel" tabindex="0" aria-labelledby="tab-${state.tab}">${({ overview, evidence: evidenceList, history }[state.tab] || overview)(item)}${state.tab === "overview" && item.mode !== "demo" ? monitorabilityView(mapForStanding(item.standing), language) : ""}</div>`;
 }
 function replayPage() {
   const back = (key, action, kind) => button(key, action, kind, false);
@@ -476,11 +496,11 @@ function render(focus = false) {
         : null;
   shell();
   main.className = "workspace product-workspace";
-  main.innerHTML =
+  const notices =
     (storageError
       ? `<div class="alert" role="status">${tr("Session storage is unavailable or full. Export your workspace before reloading.")}</div>`
-      : "") + cloudPanel() +
-    (state.view === "create"
+      : "") + cloudPanel();
+  const content = (state.view === "create"
       ? creation()
       : state.view === "baseline"
         ? baselineView(language, (key, action, kind) => button(key, action, kind, !!busy || cloud.loading),
@@ -490,8 +510,14 @@ function render(focus = false) {
       : state.view === "workspace"
         ? workspaceView()
         : dashboard());
-  if (focus) main.focus({ preventScroll: true });
-  else if (selector)
+  main.innerHTML = notices + (state.view === "dashboard" ? content
+    : `<div class="research-shell">${researchRail()}<div class="research-stage">${content}</div></div>`);
+  if (focus) {
+    main.focus({ preventScroll: true });
+    const panel = main.querySelector(".action-panel");
+    if (panel) panel.scrollIntoView({ block: "start" });
+    else window.scrollTo(0, 0);
+  } else if (selector)
     document.querySelector(selector)?.focus({ preventScroll: true });
 }
 async function api(route, body) {
@@ -773,7 +799,22 @@ async function showRun(runId) {
 document.addEventListener("click", async (event) => {
   const target = event.target.closest("[data-action]");
   if (!target) return;
-  const action = target.dataset.action;
+  const railActions = { "rail-home": "home", "rail-baseline": "baseline", "rail-replay": "replay",
+    "rail-demo": "demo", "rail-workspace": "open" };
+  const action = railActions[target.dataset.action] || target.dataset.action;
+  if (action === "toggle-rail") {
+    target.setAttribute("aria-expanded", String(target.getAttribute("aria-expanded") !== "true"));
+    return;
+  }
+  if (action === "select-driver" || action === "select-evidence") {
+    captureDrafts();
+    const id = target.dataset.id;
+    if (action === "select-driver") selectedDriverId = selectedDriverId === id ? undefined : id;
+    else selectedEvidenceId = id;
+    render();
+    main.querySelector(`[data-action="${action}"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   if (action === "language") {
     captureDrafts();
     language = target.dataset.language;
