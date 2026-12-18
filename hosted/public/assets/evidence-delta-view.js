@@ -16,10 +16,12 @@ export function renderAssessmentDetails(item, a, ctx) {
   const sourceLabel = record?.acquisition ? "PRIMARY SOURCE · OBJECTIVE EVIDENCE"
     : item.mode === "demo" ? "Synthetic · no live data" : "Source not independently verified";
   return `<div class="assessment-summary">
+    <div class="review-columns"><div class="review-change">
     <span class="epistemic-tag">${tr("MODEL ANALYSIS · BOUNDED PROPOSAL")}</span>
     <div class="card-top"><h2>${tr("What Changed")}</h2>${pill(relationKey[p.relation] || "Unresolved", tone(p.relation))}</div>
     <p>${e(p.reasoning)}</p>${list(p.what_changed)}
     ${item.mode === "demo" ? `<div class="bounded-research"><h3>${tr("Bounded affected research")}</h3><p>${p.relevant ? tr("1 of 4 drivers · 2 of 6 research questions revisited. Other research retained.") : tr("0 drivers · 0 research questions · 0 provider or model calls.")}</p><details><summary>${tr("Technical Details")}</summary><p>${tr("Recorded walkthrough; exact quote matching does not check semantic entailment.")}</p></details></div>` : ""}
+    </div><div class="review-impacts">
     <h3>${tr("Affected Drivers")}</h3>
     ${p.driver_impacts.length ? p.driver_impacts.map(impact => `<article class="impact-item">
       <div class="card-top"><h4>${e(driverTitle(a, impact))}</h4>${pill(relationKey[impact.relation] || "Unresolved", tone(impact.relation))}</div>
@@ -28,6 +30,7 @@ export function renderAssessmentDetails(item, a, ctx) {
       <blockquote class="preserve-text">${e(impact.exact_quote)}</blockquote>
       ${record?.acquisition ? "" : `<small>${e(record?.content.source)}</small>`}
     </article>`).join("") : `<p>${tr(item.mode === "demo" ? "No affected driver. Zero research work." : "No directional driver impact established.")}</p>`}
+    </div></div>
     ${acquisitionNote(record, language)}${checkAssessmentExtras(a, language)}
     <h3>${tr("Suggested Revision")}</h3>
     ${change.action === "revise" ? `<span class="epistemic-tag">${tr("THESIS STATEMENT DIFF")}</span>
